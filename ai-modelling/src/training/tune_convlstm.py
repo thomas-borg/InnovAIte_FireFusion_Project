@@ -272,8 +272,9 @@ def train_and_evaluate(cfg, data, on_epoch_end=None):
             after every epoch, where metrics is a dict of that epoch's values
 
     Outputs:
-        dict: best_val_pr_auc, the epoch it was reached (best_epoch), and the
-            F2 and threshold at that epoch (best_f2, best_threshold)
+        dict: best_val_pr_auc, the epoch it was reached (best_epoch), the
+            F2 and threshold at that epoch (best_f2, best_threshold), and the
+            full compute_metrics() output at that epoch (best_scores)
     """
     train_ds = GriddedTimeSeriesDataset(data["train_input"], data["train_labels"], cfg.input_steps, HORIZON)
     val_ds = GriddedTimeSeriesDataset(data["val_input"], data["val_labels"], cfg.input_steps, HORIZON)
@@ -296,6 +297,7 @@ def train_and_evaluate(cfg, data, on_epoch_end=None):
     best_epoch = 0
     best_f2 = None
     best_threshold = None
+    best_scores = None
     patience_counter = 0
     for epoch in range(1, MAX_EPOCHS + 1):
         train_loss = train_one_epoch(model, train_loader, criterion, optimizer, DEVICE)
@@ -316,6 +318,7 @@ def train_and_evaluate(cfg, data, on_epoch_end=None):
             best_epoch = epoch
             best_f2 = scores["f2"]
             best_threshold = threshold
+            best_scores = scores
             patience_counter = 0
         else:
             patience_counter += 1
@@ -337,6 +340,7 @@ def train_and_evaluate(cfg, data, on_epoch_end=None):
         "best_epoch": best_epoch,
         "best_f2": best_f2,
         "best_threshold": best_threshold,
+        "best_scores": best_scores,
     }
 
 
@@ -360,7 +364,7 @@ def objective(trial, data, variant, loss, group, bar_f2):
         project=WANDB_PROJECT,
         group=group,
         name=f"trial-{trial.number}",
-        config=asdict(cfg),
+        config={**asdict(cfg), "data_path": DATA_PATH, "label_path": LABEL_PATH, "features": FEATURES},
     )
     run.summary["persistence_f2"] = bar_f2
     start = time.time()
